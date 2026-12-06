@@ -51,11 +51,26 @@ def init():
             if name not in columns: c.execute('ALTER TABLE users ADD COLUMN '+name+' TEXT')
         c.execute('CREATE UNIQUE INDEX IF NOT EXISTS unique_customer ON users(stripe_customer)')
         if billing.configured(): c.execute('UPDATE users SET premium=0 WHERE admin=0 AND stripe_customer IS NULL')
-        email=os.environ.get('RADIO_ADMIN_EMAIL','admin@shadowdyl.local').lower(); p=os.environ.get('RADIO_ADMIN_PASSWORD')
-        if not c.execute('SELECT 1 FROM users WHERE admin=1').fetchone():
-            if not p: p=secrets.token_urlsafe(15); print('Mot de passe administrateur initial (à conserver):',p,flush=True)
-            if len(p)<12: raise ValueError('Mot de passe admin: 12 caractères minimum')
-            c.execute('INSERT INTO users(email,password,admin,premium) VALUES(?,?,1,1)',(email,password(p))); print('Administrateur:',email,flush=True)
+        email=os.environ.get('RADIO_ADMIN_EMAIL','admin@shadowdyl.local').strip().lower()
+        p=os.environ.get('RADIO_ADMIN_PASSWORD')
+        admin=c.execute('SELECT id,email,password FROM users WHERE admin=1 AND email=?',(email,)).fetchone()
+        if p:
+            if len(p)<12 or len(p)>256: raise ValueError('Mot de passe admin: 12 à 256 caractères')
+            if admin:
+                if not hmac.compare_digest(admin['password'],password(p,admin['password'].split('$')[0])):
+                    c.execute('UPDATE users SET password=? WHERE id=?',(password(p),admin['id']))
+                    c.execute('DELETE FROM sessions WHERE uid=?',(admin['id'],))
+            else:
+                if c.execute('SELECT 1 FROM users WHERE email=?',(email,)).fetchone():
+                    raise ValueError('Adresse administrateur déjà utilisée par un compte non administrateur')
+                c.execute('INSERT INTO users(email,password,admin,premium) VALUES(?,?,1,1)',(email,password(p)))
+            print('Administrateur configuré:',email,flush=True)
+        elif not c.execute('SELECT 1 FROM users WHERE admin=1').fetchone():
+            if os.environ.get('RADIO_HTTPS')=='1':
+                raise ValueError('Configurer RADIO_ADMIN_PASSWORD dans les variables du serveur')
+            p=secrets.token_urlsafe(20)
+            c.execute('INSERT INTO users(email,password,admin,premium) VALUES(?,?,1,1)',(email,password(p)))
+            print('Mot de passe administrateur local initial:',p,flush=True)
 class Error(Exception):
     def __init__(self,msg,status=400): self.msg=msg; self.status=status
 class Handler(BaseHTTPRequestHandler):
