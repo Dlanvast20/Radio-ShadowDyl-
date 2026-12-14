@@ -1,0 +1,15 @@
+{
+  "name": "shadowdyl-live-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "tiktok-live-connector": "2.6.0"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}
